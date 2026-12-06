@@ -7,7 +7,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="Mealbied" />
-  <title>Mealbied — Haftalık Öğün & Makro Planlayıcı</title>
+  <title>Mealbied — Öğün & Makro Takip</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -16,21 +16,17 @@
     tailwind.config = {
       theme: {
         extend: {
-          fontFamily: { sans: ['Inter', 'system-ui', '-apple-system', 'sans-serif'] }
+          fontFamily: { sans: ['Inter', 'system-ui', 'sans-serif'] }
         }
       }
     };
   </script>
   <style>
-    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
     body {
       background-color: #09090b;
       color: #f4f4f5;
-      margin: 0;
-      padding-bottom: env(safe-area-inset-bottom);
+      -webkit-tap-highlight-color: transparent;
     }
-    .no-scrollbar::-webkit-scrollbar { display: none; }
-    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
     input[type="number"]::-webkit-inner-spin-button,
     input[type="number"]::-webkit-outer-spin-button {
       -webkit-appearance: none;
@@ -38,581 +34,738 @@
     }
   </style>
 </head>
-<body class="min-h-screen bg-zinc-950 text-zinc-100 antialiased">
-  <div id="app" class="max-w-md mx-auto min-h-screen flex flex-col"></div>
+<body class="min-h-screen bg-zinc-950 text-zinc-100 pb-24">
+  <div id="app"></div>
 
   <script>
-    (function () {
-      const STORAGE_KEY = 'mealbied_app_v2';
-      const DAYS = ['Pzt', 'Sal', 'Çar', 'Per', 'Cum', 'Cmt', 'Paz'];
-      const DAY_NAMES = {
-        Pzt: 'Pazartesi',
-        Sal: 'Salı',
-        Çar: 'Çarşamba',
-        Per: 'Perşembe',
-        Cum: 'Cuma',
-        Cmt: 'Cumartesi',
-        Paz: 'Pazar'
+    const STORAGE_KEY = 'mealbied_v1_data';
+    const DAYS = ['Pzt', 'Sal', 'Çar', 'Per', 'Cum', 'Cmt', 'Paz'];
+    const DAY_NAMES = {
+      Pzt: 'Pazartesi',
+      Sal: 'Salı',
+      Çar: 'Çarşamba',
+      Per: 'Perşembe',
+      Cum: 'Cuma',
+      Cmt: 'Cumartesi',
+      Paz: 'Pazar'
+    };
+    const MEALS = [
+      { id: 'breakfast', label: 'Kahvaltı' },
+      { id: 'lunch', label: 'Öğle' },
+      { id: 'dinner', label: 'Akşam' },
+      { id: 'snack', label: 'Ara Öğün' }
+    ];
+
+    const DEFAULT_FOODS = [
+      { id: 'f1', name: 'Yulaf Ezmesi (100g)', kcal: 389, protein: 17, carbs: 66, fat: 7, category: 'Tahıl' },
+      { id: 'f2', name: 'Tam Yağlı Süt (200ml)', kcal: 124, protein: 6.6, carbs: 9.6, fat: 6.6, category: 'Süt Ürünü' },
+      { id: 'f3', name: 'Muz (1 adet ~120g)', kcal: 107, protein: 1.3, carbs: 27, fat: 0.4, category: 'Meyve' },
+      { id: 'f4', name: 'Fıstık Ezmesi (30g)', kcal: 176, protein: 7.5, carbs: 6, fat: 15, category: 'Yağ & Kuruyemiş' },
+      { id: 'f5', name: 'Tavuk Göğsü Pişmiş (150g)', kcal: 248, protein: 46, carbs: 0, fat: 5.4, category: 'Protein' },
+      { id: 'f6', name: 'Haşlanmış Pirinç (150g)', kcal: 195, protein: 4, carbs: 42, fat: 0.4, category: 'Karbonhidrat' },
+      { id: 'f7', name: 'Yumurta (1 adet)', kcal: 72, protein: 6.3, carbs: 0.4, fat: 4.8, category: 'Protein' },
+      { id: 'f8', name: 'Whey Protein (1 ölçek / 30g)', kcal: 120, protein: 24, carbs: 3, fat: 1.5, category: 'Takviye' }
+    ];
+
+    const DEFAULT_RECIPES = [
+      {
+        id: 'r1',
+        name: 'Yüksek Kalori Gainer Shake',
+        kcal: 790,
+        protein: 45,
+        carbs: 92,
+        fat: 25,
+        items: ['100g Yulaf', '300ml Tam Yağlı Süt', '1 Muz', '30g Fıstık Ezmesi', '1 Ölçek Whey']
+      },
+      {
+        id: 'r2',
+        name: 'Klasik Tavuk & Pirinç Tabağı',
+        kcal: 495,
+        protein: 50,
+        carbs: 56,
+        fat: 7,
+        items: ['180g Tavuk Göğsü', '180g Pirinç', '1 Tatlı Kaşığı Zeytinyağı']
+      },
+      {
+        id: 'r3',
+        name: 'Proteinli Yulaf Kasesi',
+        kcal: 540,
+        protein: 36,
+        carbs: 62,
+        fat: 14,
+        items: ['80g Yulaf', '200ml Süt', '1 Ölçek Whey', 'Çilek / Muz']
+      }
+    ];
+
+    const DEFAULT_WEEKLY_PLAN = {
+      Pzt: {
+        breakfast: ['Proteinli Yulaf Kasesi'],
+        lunch: ['Klasik Tavuk & Pirinç Tabağı'],
+        dinner: ['Tavuk Göğsü Pişmiş (150g)', 'Haşlanmış Pirinç (150g)'],
+        snack: ['Yüksek Kalori Gainer Shake']
+      },
+      Sal: {
+        breakfast: ['Yumurta (1 adet)', 'Yulaf Ezmesi (100g)'],
+        lunch: ['Klasik Tavuk & Pirinç Tabağı'],
+        dinner: ['Tavuk Göğsü Pişmiş (150g)'],
+        snack: ['Muz (1 adet ~120g)', 'Fıstık Ezmesi (30g)']
+      },
+      Çar: { breakfast: ['Proteinli Yulaf Kasesi'], lunch: ['Klasik Tavuk & Pirinç Tabağı'], dinner: [], snack: ['Yüksek Kalori Gainer Shake'] },
+      Per: { breakfast: [], lunch: ['Klasik Tavuk & Pirinç Tabağı'], dinner: [], snack: [] },
+      Cum: { breakfast: ['Proteinli Yulaf Kasesi'], lunch: [], dinner: ['Klasik Tavuk & Pirinç Tabağı'], snack: [] },
+      Cmt: { breakfast: [], lunch: [], dinner: [], snack: ['Yüksek Kalori Gainer Shake'] },
+      Paz: { breakfast: [], lunch: [], dinner: [], snack: [] }
+    };
+
+    const GOAL_PRESETS = {
+      lean_bulk: { label: 'Kas Kazanımı', kcal: 2800, protein: 165, carbs: 320, fat: 80 },
+      maintain: { label: 'Form Koruma', kcal: 2350, protein: 145, carbs: 250, fat: 72 },
+      cut: { label: 'Yağ Yakımı', kcal: 1950, protein: 155, carbs: 175, fat: 58 }
+    };
+
+    function getTodayKey() {
+      const d = new Date().getDay();
+      const map = { 1: 'Pzt', 2: 'Sal', 3: 'Çar', 4: 'Per', 5: 'Cum', 6: 'Cmt', 0: 'Paz' };
+      return map[d] || 'Pzt';
+    }
+
+    function loadState() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (raw) return JSON.parse(raw);
+      } catch (e) {}
+      return {
+        goals: GOAL_PRESETS.lean_bulk,
+        activeGoalKey: 'lean_bulk',
+        selectedDay: getTodayKey(),
+        logs: {
+          [getTodayKey()]: {
+            breakfast: [{ id: 'l1', name: 'Proteinli Yulaf Kasesi', kcal: 540, protein: 36, carbs: 62, fat: 14, qty: 1 }],
+            lunch: [{ id: 'l2', name: 'Klasik Tavuk & Pirinç Tabağı', kcal: 495, protein: 50, carbs: 56, fat: 7, qty: 1 }],
+            dinner: [],
+            snack: [{ id: 'l3', name: 'Yüksek Kalori Gainer Shake', kcal: 790, protein: 45, carbs: 92, fat: 25, qty: 1 }]
+          }
+        },
+        foods: DEFAULT_FOODS,
+        recipes: DEFAULT_RECIPES,
+        weeklyPlan: DEFAULT_WEEKLY_PLAN,
+        checkedShopping: {}
       };
-      const MEALS = [
-        { id: 'breakfast', label: 'Kahvaltı' },
-        { id: 'lunch', label: 'Öğle' },
-        { id: 'dinner', label: 'Akşam' },
-        { id: 'snack', label: 'Ara Öğün' }
-      ];
+    }
 
-      const DEFAULT_FOODS = [
-        { id: 'f1', name: 'Yulaf Ezmesi (100g)', p: 13, c: 66, f: 7, unit: '100g' },
-        { id: 'f2', name: 'Tam Yağlı Süt (250ml)', p: 8, c: 12, f: 8, unit: '250ml' },
-        { id: 'f3', name: 'Muz (1 adet)', p: 1.3, c: 27, f: 0.4, unit: '1 adet' },
-        { id: 'f4', name: 'Fıstık Ezmesi (30g)', p: 7.5, c: 6, f: 15, unit: '30g' },
-        { id: 'f5', name: 'Tavuk Göğsü (150g)', p: 46, c: 0, f: 5, unit: '150g' },
-        { id: 'f6', name: 'Haşlanmış Pirinç (200g)', p: 5, c: 56, f: 0.6, unit: '200g' },
-        { id: 'f7', name: 'Haşlanmış Yumurta (1 adet)', p: 6.3, c: 0.6, f: 5.3, unit: '1 adet' },
-        { id: 'f8', name: 'Whey Protein (1 ölçek)', p: 24, c: 2, f: 1.5, unit: '1 ölçek' },
-        { id: 'f9', name: 'Zeytinyağı (1 YK / 10g)', p: 0, c: 0, f: 10, unit: '10g' },
-        { id: 'f10', name: 'Kuruyemiş Karışık (30g)', p: 5, c: 6, f: 16, unit: '30g' }
-      ];
+    let state = loadState();
+    let activeTab = 'today';
+    let showGoalModal = false;
+    let showAddFoodModal = false;
+    let targetMealForAdd = 'breakfast';
+    let searchQuery = '';
+    let customName = '';
+    let customKcal = '';
+    let customProtein = '';
+    let customCarbs = '';
+    let customFat = '';
+    let saveAsRecipe = false;
+    let statusMessage = '';
 
-      function createEmptyPlan() {
-        const plan = {};
-        DAYS.forEach(d => {
-          plan[d] = { breakfast: [], lunch: [], dinner: [], snack: [] };
+    function saveState() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      } catch (e) {}
+    }
+
+    function notify(msg) {
+      statusMessage = msg;
+      render();
+      setTimeout(() => {
+        statusMessage = '';
+        render();
+      }, 2400);
+    }
+
+    function getDayLogs(dayKey) {
+      if (!state.logs[dayKey]) {
+        state.logs[dayKey] = { breakfast: [], lunch: [], dinner: [], snack: [] };
+      }
+      return state.logs[dayKey];
+    }
+
+    function getTotals(dayKey) {
+      const dayLog = getDayLogs(dayKey);
+      let kcal = 0, protein = 0, carbs = 0, fat = 0;
+      Object.values(dayLog).forEach(items => {
+        items.forEach(item => {
+          const q = item.qty || 1;
+          kcal += (item.kcal || 0) * q;
+          protein += (item.protein || 0) * q;
+          carbs += (item.carbs || 0) * q;
+          fat += (item.fat || 0) * q;
         });
-        return plan;
+      });
+      return {
+        kcal: Math.round(kcal),
+        protein: Math.round(protein),
+        carbs: Math.round(carbs),
+        fat: Math.round(fat)
+      };
+    }
+
+    function addItemToMeal(mealId, item) {
+      const dayLog = getDayLogs(state.selectedDay);
+      dayLog[mealId].push({
+        id: 'entry_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+        name: item.name,
+        kcal: Number(item.kcal) || 0,
+        protein: Number(item.protein) || 0,
+        carbs: Number(item.carbs) || 0,
+        fat: Number(item.fat) || 0,
+        qty: 1
+      });
+      saveState();
+      showAddFoodModal = false;
+      searchQuery = '';
+      notify(`${item.name} eklendi`);
+    }
+
+    function removeEntry(mealId, entryId) {
+      const dayLog = getDayLogs(state.selectedDay);
+      dayLog[mealId] = dayLog[mealId].filter(i => i.id !== entryId);
+      saveState();
+      render();
+    }
+
+    function changeQty(mealId, entryId, delta) {
+      const dayLog = getDayLogs(state.selectedDay);
+      const item = dayLog[mealId].find(i => i.id === entryId);
+      if (!item) return;
+      const nextQty = (item.qty || 1) + delta;
+      if (nextQty <= 0) {
+        removeEntry(mealId, entryId);
+      } else {
+        item.qty = Number(nextQty.toFixed(2));
+        saveState();
+        render();
       }
+    }
 
-      function loadState() {
-        try {
-          const raw = localStorage.getItem(STORAGE_KEY);
-          if (!raw) throw new Error('empty');
-          const parsed = JSON.parse(raw);
-          return {
-            tab: parsed.tab || 'plan',
-            selectedDay: DAYS.includes(parsed.selectedDay) ? parsed.selectedDay : 'Pzt',
-            targets: parsed.targets || { kcal: 2900, p: 155, c: 370, f: 85 },
-            foods: Array.isArray(parsed.foods) && parsed.foods.length ? parsed.foods : DEFAULT_FOODS,
-            plan: parsed.plan || createEmptyPlan(),
-            checkedItems: parsed.checkedItems || {},
-            extraShop: Array.isArray(parsed.extraShop) ? parsed.extraShop : []
-          };
-        } catch (e) {
-          return {
-            tab: 'plan',
-            selectedDay: 'Pzt',
-            targets: { kcal: 2900, p: 155, c: 370, f: 85 },
-            foods: DEFAULT_FOODS,
-            plan: createEmptyPlan(),
-            checkedItems: {},
-            extraShop: []
-          };
-        }
-      }
-
-      let state = loadState();
-      let modalMeal = null;
-      let foodSearch = '';
-
-      function saveState() {
-        try {
-          localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
-        } catch (e) {}
-      }
-
-      function esc(str) {
-        return String(str)
-          .replace(/&/g, '&amp;')
-          .replace(/</g, '&lt;')
-          .replace(/>/g, '&gt;')
-          .replace(/"/g, '&quot;');
-      }
-
-      function calcKcal(p, c, f) {
-        return Math.round(p * 4 + c * 4 + f * 9);
-      }
-
-      function getDayTotals(day) {
-        let p = 0, c = 0, f = 0;
-        const dayObj = state.plan[day] || {};
-        MEALS.forEach(m => {
-          const items = dayObj[m.id] || [];
-          items.forEach(item => {
-            const mult = item.qty || 1;
-            p += (item.p || 0) * mult;
-            c += (item.c || 0) * mult;
-            f += (item.f || 0) * mult;
-          });
-        });
-        return { p: Math.round(p), c: Math.round(c), f: Math.round(f), kcal: calcKcal(p, c, f) };
-      }
-
-      function getWeeklyShoppingList() {
-        const map = {};
-        DAYS.forEach(d => {
-          MEALS.forEach(m => {
-            const items = (state.plan[d] && state.plan[d][m.id]) || [];
-            items.forEach(it => {
-              const key = it.name.trim();
-              if (!map[key]) map[key] = { name: key, count: 0 };
-              map[key].count += it.qty || 1;
+    function applyPlanToDay() {
+      const plan = state.weeklyPlan[state.selectedDay];
+      if (!plan) return;
+      const allCatalog = [...state.recipes, ...state.foods];
+      let addedCount = 0;
+      MEALS.forEach(meal => {
+        const names = plan[meal.id] || [];
+        names.forEach(name => {
+          const found = allCatalog.find(x => x.name === name);
+          if (found) {
+            getDayLogs(state.selectedDay)[meal.id].push({
+              id: 'plan_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+              name: found.name,
+              kcal: found.kcal,
+              protein: found.protein,
+              carbs: found.carbs,
+              fat: found.fat,
+              qty: 1
             });
+            addedCount++;
+          }
+        });
+      });
+      saveState();
+      notify(addedCount > 0 ? `${addedCount} planlı öğün günlüğe aktarıldı` : 'Bu gün için planlı öğün bulunamadı');
+    }
+
+    function togglePlanItem(dayKey, mealId, itemName) {
+      if (!state.weeklyPlan[dayKey]) {
+        state.weeklyPlan[dayKey] = { breakfast: [], lunch: [], dinner: [], snack: [] };
+      }
+      const list = state.weeklyPlan[dayKey][mealId];
+      if (list.includes(itemName)) {
+        state.weeklyPlan[dayKey][mealId] = list.filter(x => x !== itemName);
+      } else {
+        state.weeklyPlan[dayKey][mealId] = [...list, itemName];
+      }
+      saveState();
+      render();
+    }
+
+    function buildShoppingList() {
+      const counts = {};
+      Object.values(state.weeklyPlan).forEach(dayObj => {
+        Object.values(dayObj || {}).forEach(mealItems => {
+          (mealItems || []).forEach(itemName => {
+            const recipe = state.recipes.find(r => r.name === itemName);
+            if (recipe && Array.isArray(recipe.items)) {
+              recipe.items.forEach(ing => {
+                counts[ing] = (counts[ing] || 0) + 1;
+              });
+            } else {
+              counts[itemName] = (counts[itemName] || 0) + 1;
+            }
           });
         });
-        state.extraShop.forEach(extra => {
-          const key = extra.trim();
-          if (key && !map[key]) map[key] = { name: key, count: 1, extra: true };
-        });
-        return Object.values(map);
-      }
+      });
+      return Object.entries(counts);
+    }
 
-      function renderProgressBar(label, current, target, colorClass) {
-        const pct = target > 0 ? Math.min(100, Math.round((current / target) * 100)) : 0;
-        return `
-          <div class="space-y-1">
-            <div class="flex justify-between text-[11px]">
-              <span class="text-zinc-400">${label}</span>
-              <span class="font-semibold text-zinc-200">${current} / ${target}g</span>
+    function exportBackup() {
+      const blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `mealbied-yedek-${new Date().toISOString().slice(0, 10)}.json`;
+      a.click();
+      URL.revokeObjectURL(url);
+      notify('Yedek dosyası indirildi');
+    }
+
+    function importBackup(file) {
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = e => {
+        try {
+          const parsed = JSON.parse(e.target.result);
+          if (parsed && parsed.goals && parsed.logs) {
+            state = parsed;
+            saveState();
+            notify('Veriler başarıyla geri yüklendi');
+          } else {
+            notify('Geçersiz yedek dosyası');
+          }
+        } catch (err) {
+          notify('Dosya okunamadı');
+        }
+      };
+      reader.readAsText(file);
+    }
+
+    function macroBar(label, current, target, barClass) {
+      const pct = target > 0 ? Math.min(100, Math.round((current / target) * 100)) : 0;
+      const over = current > target;
+      return `
+        <div>
+          <div class="flex items-center justify-between text-xs mb-1.5">
+            <span class="font-medium text-zinc-300">${label}</span>
+            <span class="font-semibold ${over ? 'text-amber-400' : 'text-zinc-200'}">${current}g <span class="text-zinc-500 font-normal">/ ${target}g</span></span>
+          </div>
+          <div class="h-2 w-full rounded-full bg-zinc-800 overflow-hidden">
+            <div class="h-full rounded-full transition-all duration-300 ${over ? 'bg-amber-400' : barClass}" style="width: ${pct}%"></div>
+          </div>
+        </div>
+      `;
+    }
+
+    function render() {
+      const totals = getTotals(state.selectedDay);
+      const kcalPct = state.goals.kcal > 0 ? Math.min(100, Math.round((totals.kcal / state.goals.kcal) * 100)) : 0;
+      const remainingKcal = state.goals.kcal - totals.kcal;
+      const dayLog = getDayLogs(state.selectedDay);
+      const shoppingList = buildShoppingList();
+
+      const filteredCatalog = [...state.recipes, ...state.foods].filter(item =>
+        item.name.toLowerCase().includes(searchQuery.toLowerCase())
+      );
+
+      document.getElementById('app').innerHTML = `
+        <header class="sticky top-0 z-30 border-b border-zinc-800/80 bg-zinc-950/90 backdrop-blur-md">
+          <div class="mx-auto flex max-w-2xl items-center justify-between px-4 py-3">
+            <div class="flex items-center gap-2.5">
+              <div class="flex h-9 w-9 items-center justify-center rounded-xl bg-emerald-500/15 border border-emerald-500/30 text-emerald-400 font-extrabold text-base">
+                M
+              </div>
+              <div>
+                <h1 class="text-base font-bold tracking-tight text-white leading-none">Mealbied</h1>
+                <p class="text-[11px] text-zinc-400 mt-0.5">${GOAL_PRESETS[state.activeGoalKey]?.label || 'Özel Hedef'} • ${state.goals.kcal} kcal</p>
+              </div>
             </div>
-            <div class="w-full h-1.5 bg-zinc-800 rounded-full overflow-hidden">
-              <div class="h-full ${colorClass} rounded-full transition-all" style="width:${pct}%"></div>
+            <div class="flex items-center gap-1.5">
+              <button onclick="exportBackup()" class="rounded-xl border border-zinc-800 bg-zinc-900 px-2.5 py-2 text-xs font-medium text-zinc-300 hover:bg-zinc-800 transition">
+                Yedekle
+              </button>
+              <label class="cursor-pointer rounded-xl border border-zinc-800 bg-zinc-900 px-2.5 py-2 text-xs font-medium text-zinc-300 hover:bg-zinc-800 transition">
+                Yükle
+                <input type="file" accept=".json" class="hidden" onchange="importBackup(this.files[0])" />
+              </label>
+              <button onclick="showGoalModal = true; render();" class="rounded-xl border border-zinc-800 bg-zinc-900 px-3 py-2 text-xs font-semibold text-emerald-400 hover:bg-zinc-800 transition">
+                Hedefler
+              </button>
             </div>
           </div>
-        `;
-      }
 
-      function renderPlanTab() {
-        const totals = getDayTotals(state.selectedDay);
-        const kcalPct = state.targets.kcal > 0 ? Math.min(100, Math.round((totals.kcal / state.targets.kcal) * 100)) : 0;
+          ${statusMessage ? `
+            <div class="mx-auto max-w-2xl px-4 pb-2.5">
+              <div class="rounded-xl bg-emerald-500/15 border border-emerald-500/30 px-3 py-1.5 text-xs font-medium text-emerald-300 text-center">
+                ${statusMessage}
+              </div>
+            </div>
+          ` : ''}
+        </header>
 
-        const dayPills = DAYS.map(d => {
-          const active = d === state.selectedDay;
-          return `
-            <button data-action="select-day" data-day="${d}"
-              class="flex-1 py-2 rounded-xl text-xs font-semibold transition ${
-                active ? 'bg-white text-zinc-950 shadow' : 'bg-zinc-900 text-zinc-400 border border-zinc-800'
-              }">
-              ${d}
-            </button>
-          `;
-        }).join('');
+        <main class="mx-auto max-w-2xl px-4 pt-4 space-y-4">
+          <div class="flex items-center justify-between gap-1.5 overflow-x-auto pb-1">
+            ${DAYS.map(day => {
+              const active = state.selectedDay === day;
+              return `
+                <button onclick="state.selectedDay = '${day}'; saveState(); render();"
+                  class="flex-1 min-w-[44px] rounded-xl py-2 text-xs font-semibold transition border ${
+                    active
+                      ? 'bg-emerald-500 text-zinc-950 border-emerald-400 shadow-sm'
+                      : 'bg-zinc-900/70 text-zinc-400 border-zinc-800/80 hover:text-zinc-200'
+                  }">
+                  ${day}
+                </button>
+              `;
+            }).join('')}
+          </div>
 
-        const mealSections = MEALS.map(meal => {
-          const items = (state.plan[state.selectedDay] && state.plan[state.selectedDay][meal.id]) || [];
-          let mealKcal = 0;
-          items.forEach(it => {
-            const q = it.qty || 1;
-            mealKcal += calcKcal((it.p || 0) * q, (it.c || 0) * q, (it.f || 0) * q);
-          });
+          ${activeTab === 'today' ? `
+            <section class="rounded-2xl border border-zinc-800/90 bg-zinc-900/60 p-4 space-y-4">
+              <div class="flex items-start justify-between gap-4">
+                <div>
+                  <span class="text-xs font-medium text-zinc-400">${DAY_NAMES[state.selectedDay]} Özeti</span>
+                  <div class="mt-1 flex items-baseline gap-2">
+                    <span class="text-3xl font-extrabold tracking-tight text-white">${totals.kcal}</span>
+                    <span class="text-xs text-zinc-400">/ ${state.goals.kcal} kcal</span>
+                  </div>
+                </div>
+                <div class="text-right">
+                  <span class="inline-block rounded-lg px-2.5 py-1 text-xs font-semibold ${
+                    remainingKcal >= 0
+                      ? 'bg-emerald-500/10 text-emerald-400 border border-emerald-500/20'
+                      : 'bg-amber-500/10 text-amber-400 border border-amber-500/20'
+                  }">
+                    ${remainingKcal >= 0 ? `${remainingKcal} kcal kaldı` : `${Math.abs(remainingKcal)} kcal fazla`}
+                  </span>
+                  <div class="mt-1.5 flex items-center justify-end gap-2">
+                    <button onclick="applyPlanToDay()" class="text-[11px] font-medium text-emerald-400 hover:underline">
+                      Planı Aktar
+                    </button>
+                  </div>
+                </div>
+              </div>
 
-          const itemRows = items.length
-            ? items.map((it, idx) => {
-                const q = it.qty || 1;
-                const k = calcKcal((it.p || 0) * q, (it.c || 0) * q, (it.f || 0) * q);
+              <div class="h-2.5 w-full rounded-full bg-zinc-800 overflow-hidden">
+                <div class="h-full rounded-full bg-gradient-to-r from-emerald-500 to-teal-400 transition-all duration-300" style="width: ${kcalPct}%"></div>
+              </div>
+
+              <div class="grid grid-cols-3 gap-3 pt-1">
+                ${macroBar('Protein', totals.protein, state.goals.protein, 'bg-sky-400')}
+                ${macroBar('Karb', totals.carbs, state.goals.carbs, 'bg-emerald-400')}
+                ${macroBar('Yağ', totals.fat, state.goals.fat, 'bg-rose-400')}
+              </div>
+            </section>
+
+            <section class="space-y-3">
+              ${MEALS.map(meal => {
+                const items = dayLog[meal.id] || [];
+                const mealKcal = Math.round(items.reduce((acc, i) => acc + (i.kcal || 0) * (i.qty || 1), 0));
                 return `
-                  <div class="flex items-center justify-between py-2 border-t border-zinc-800/80 text-xs">
-                    <div class="pr-2">
-                      <div class="font-medium text-zinc-100">${esc(it.name)} ${q !== 1 ? `<span class="text-emerald-400">×${q}</span>` : ''}</div>
-                      <div class="text-[11px] text-zinc-400">P:${Math.round(it.p * q)}g · K:${Math.round(it.c * q)}g · Y:${Math.round(it.f * q)}g · ${k} kcal</div>
+                  <div class="rounded-2xl border border-zinc-800/90 bg-zinc-900/50 p-4">
+                    <div class="flex items-center justify-between mb-3">
+                      <div>
+                        <h2 class="text-sm font-bold text-white">${meal.label}</h2>
+                        <p class="text-xs text-zinc-400">${mealKcal} kcal • ${items.length} kayıt</p>
+                      </div>
+                      <button onclick="targetMealForAdd = '${meal.id}'; showAddFoodModal = true; render();"
+                        class="rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/30 px-3 py-1.5 text-xs font-semibold text-emerald-400 transition">
+                        + Ekle
+                      </button>
                     </div>
-                    <div class="flex items-center gap-1 shrink-0">
-                      <button data-action="qty-dec" data-meal="${meal.id}" data-idx="${idx}" class="w-6 h-6 rounded-lg bg-zinc-800 text-zinc-200 font-bold">-</button>
-                      <button data-action="qty-inc" data-meal="${meal.id}" data-idx="${idx}" class="w-6 h-6 rounded-lg bg-zinc-800 text-zinc-200 font-bold">+</button>
-                      <button data-action="del-item" data-meal="${meal.id}" data-idx="${idx}" class="w-6 h-6 rounded-lg bg-rose-500/15 text-rose-400 font-bold">×</button>
+
+                    ${items.length === 0 ? `
+                      <div class="rounded-xl border border-dashed border-zinc-800 py-4 text-center text-xs text-zinc-500">
+                        Bu öğüne henüz besin eklenmedi
+                      </div>
+                    ` : `
+                      <div class="space-y-2">
+                        ${items.map(entry => {
+                          const q = entry.qty || 1;
+                          return `
+                            <div class="flex items-center justify-between gap-2 rounded-xl bg-zinc-950/70 border border-zinc-800/70 px-3 py-2.5">
+                              <div class="min-w-0 flex-1">
+                                <p class="text-xs font-semibold text-zinc-100 truncate">${entry.name}</p>
+                                <p class="text-[11px] text-zinc-400 mt-0.5">
+                                  ${Math.round(entry.kcal * q)} kcal · P ${Math.round(entry.protein * q)}g · K ${Math.round(entry.carbs * q)}g · Y ${Math.round(entry.fat * q)}g
+                                </p>
+                              </div>
+                              <div class="flex items-center gap-1.5">
+                                <button onclick="changeQty('${meal.id}', '${entry.id}', -1)" class="h-7 w-7 rounded-lg bg-zinc-800 text-zinc-300 font-bold text-xs hover:bg-zinc-700">-</button>
+                                <span class="w-6 text-center text-xs font-semibold text-white">${q}</span>
+                                <button onclick="changeQty('${meal.id}', '${entry.id}', 1)" class="h-7 w-7 rounded-lg bg-zinc-800 text-zinc-300 font-bold text-xs hover:bg-zinc-700">+</button>
+                                <button onclick="removeEntry('${meal.id}', '${entry.id}')" class="ml-1 rounded-lg px-2 py-1 text-xs text-zinc-500 hover:text-rose-400 hover:bg-rose-500/10">Sil</button>
+                              </div>
+                            </div>
+                          `;
+                        }).join('')}
+                      </div>
+                    `}
+                  </div>
+                `;
+              }).join('')}
+            </section>
+          ` : ''}
+
+          ${activeTab === 'recipes' ? `
+            <section class="space-y-4">
+              <div class="flex items-center justify-between">
+                <div>
+                  <h2 class="text-base font-bold text-white">Hazır Tarifler & Öğünler</h2>
+                  <p class="text-xs text-zinc-400">Tek dokunuşla seçili günün öğününe ekleyebilirsin</p>
+                </div>
+                <button onclick="targetMealForAdd = 'snack'; showAddFoodModal = true; render();"
+                  class="rounded-xl bg-emerald-500 px-3 py-2 text-xs font-bold text-zinc-950 hover:bg-emerald-400 transition">
+                  + Yeni Tarif
+                </button>
+              </div>
+
+              <div class="grid gap-3">
+                ${state.recipes.map(r => `
+                  <div class="rounded-2xl border border-zinc-800/90 bg-zinc-900/60 p-4 space-y-3">
+                    <div class="flex items-start justify-between gap-3">
+                      <div>
+                        <h3 class="text-sm font-bold text-white">${r.name}</h3>
+                        <p class="text-xs text-emerald-400 font-semibold mt-0.5">
+                          ${r.kcal} kcal · ${r.protein}g P · ${r.carbs}g K · ${r.fat}g Y
+                        </p>
+                      </div>
+                      <button onclick='addItemToMeal("${state.selectedDay === state.selectedDay ? "snack" : "snack"}", ${JSON.stringify(r)})'
+                        class="rounded-xl bg-emerald-500/15 border border-emerald-500/30 px-3 py-1.5 text-xs font-semibold text-emerald-400 hover:bg-emerald-500/25">
+                        Ara Öğüne Ekle
+                      </button>
+                    </div>
+                    ${r.items && r.items.length ? `
+                      <div class="flex flex-wrap gap-1.5">
+                        ${r.items.map(ing => `<span class="rounded-lg bg-zinc-950 border border-zinc-800 px-2.5 py-1 text-[11px] text-zinc-300">${ing}</span>`).join('')}
+                      </div>
+                    ` : ''}
+                  </div>
+                `).join('')}
+              </div>
+            </section>
+          ` : ''}
+
+          ${activeTab === 'planner' ? `
+            <section class="space-y-4">
+              <div>
+                <h2 class="text-base font-bold text-white">Haftalık Planlayıcı</h2>
+                <p class="text-xs text-zinc-400">${DAY_NAMES[state.selectedDay]} günü için öğün şablonlarını düzenle</p>
+              </div>
+
+              ${MEALS.map(meal => {
+                const selectedNames = (state.weeklyPlan[state.selectedDay] && state.weeklyPlan[state.selectedDay][meal.id]) || [];
+                const options = [...state.recipes, ...state.foods];
+                return `
+                  <div class="rounded-2xl border border-zinc-800/90 bg-zinc-900/60 p-4 space-y-3">
+                    <div class="flex items-center justify-between">
+                      <h3 class="text-sm font-bold text-white">${meal.label}</h3>
+                      <span class="text-xs text-zinc-400">${selectedNames.length} seçili</span>
+                    </div>
+                    <div class="flex flex-wrap gap-2">
+                      ${options.map(opt => {
+                        const active = selectedNames.includes(opt.name);
+                        return `
+                          <button onclick='togglePlanItem("${state.selectedDay}", "${meal.id}", ${JSON.stringify(opt.name)})'
+                            class="rounded-xl px-3 py-1.5 text-xs font-medium border transition ${
+                              active
+                                ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40'
+                                : 'bg-zinc-950/70 text-zinc-400 border-zinc-800 hover:text-zinc-200'
+                            }">
+                            ${active ? '✓ ' : '+ '}${opt.name}
+                          </button>
+                        `;
+                      }).join('')}
                     </div>
                   </div>
                 `;
-              }).join('')
-            : `<div class="text-[11px] text-zinc-500 pt-2 border-t border-zinc-800/60">Henüz besin eklenmedi.</div>`;
+              }).join('')}
+            </section>
+          ` : ''}
 
-          return `
-            <div class="bg-zinc-900 border border-zinc-800 rounded-2xl p-3.5 space-y-2">
-              <div class="flex items-center justify-between">
-                <div>
-                  <h3 class="text-sm font-bold text-white">${meal.label}</h3>
-                  <span class="text-[11px] text-zinc-400">${mealKcal} kcal</span>
-                </div>
-                <button data-action="open-modal" data-meal="${meal.id}"
-                  class="px-3 py-1.5 rounded-xl bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 text-xs font-semibold">
-                  + Ekle
-                </button>
-              </div>
-              <div>${itemRows}</div>
-            </div>
-          `;
-        }).join('');
-
-        return `
-          <div class="space-y-4">
-            <div class="flex gap-1.5">${dayPills}</div>
-
-            <div class="bg-zinc-900 border border-zinc-800 rounded-2xl p-4 space-y-3">
-              <div class="flex items-baseline justify-between">
-                <div>
-                  <div class="text-xs text-zinc-400">${DAY_NAMES[state.selectedDay]} Özeti</div>
-                  <div class="text-xl font-extrabold text-white">${totals.kcal} <span class="text-xs font-normal text-zinc-400">/ ${state.targets.kcal} kcal</span></div>
-                </div>
-                <span class="text-xs font-semibold px-2.5 py-1 rounded-full bg-zinc-800 text-zinc-200">%${kcalPct}</span>
-              </div>
-              <div class="w-full h-2 bg-zinc-800 rounded-full overflow-hidden">
-                <div class="h-full bg-white rounded-full transition-all" style="width:${kcalPct}%"></div>
-              </div>
-              <div class="grid grid-cols-3 gap-2.5 pt-1">
-                ${renderProgressBar('Protein', totals.p, state.targets.p, 'bg-emerald-400')}
-                ${renderProgressBar('Karb', totals.c, state.targets.c, 'bg-amber-400')}
-                ${renderProgressBar('Yağ', totals.f, state.targets.f, 'bg-sky-400')}
-              </div>
-            </div>
-
-            <div class="space-y-3">${mealSections}</div>
-          </div>
-        `;
-      }
-
-      function renderFoodsTab() {
-        const list = state.foods.map((f, idx) => `
-          <div class="flex items-center justify-between bg-zinc-900 border border-zinc-800 rounded-xl px-3.5 py-2.5">
-            <div>
-              <div class="text-sm font-medium text-white">${esc(f.name)}</div>
-              <div class="text-xs text-zinc-400">P: ${f.p}g · K: ${f.c}g · Y: ${f.f}g · ${calcKcal(f.p, f.c, f.f)} kcal</div>
-            </div>
-            <button data-action="delete-food" data-idx="${idx}" class="text-xs text-rose-400 px-2 py-1">Sil</button>
-          </div>
-        `).join('');
-
-        return `
-          <div class="space-y-4">
-            <form id="new-food-form" class="bg-zinc-900 border border-zinc-800 rounded-2xl p-4 space-y-3">
-              <h2 class="text-sm font-bold text-white">Kütüphaneye Yeni Besin Ekle</h2>
-              <input id="nf-name" type="text" required placeholder="Besin adı ve porsiyon (ör. Yulaf 100g)"
-                class="w-full rounded-xl bg-zinc-950 border border-zinc-800 px-3 py-2.5 text-sm text-white placeholder-zinc-500 focus:outline-none" />
-              <div class="grid grid-cols-3 gap-2">
-                <input id="nf-p" type="number" step="any" min="0" required placeholder="Protein (g)"
-                  class="rounded-xl bg-zinc-950 border border-zinc-800 px-3 py-2 text-sm text-white placeholder-zinc-500 focus:outline-none" />
-                <input id="nf-c" type="number" step="any" min="0" required placeholder="Karb (g)"
-                  class="rounded-xl bg-zinc-950 border border-zinc-800 px-3 py-2 text-sm text-white placeholder-zinc-500 focus:outline-none" />
-                <input id="nf-f" type="number" step="any" min="0" required placeholder="Yağ (g)"
-                  class="rounded-xl bg-zinc-950 border border-zinc-800 px-3 py-2 text-sm text-white placeholder-zinc-500 focus:outline-none" />
-              </div>
-              <button type="submit" class="w-full rounded-xl bg-white text-zinc-950 font-semibold py-2.5 text-sm">
-                Besini Kaydet
-              </button>
-            </form>
-
-            <div class="space-y-2">
-              <h3 class="text-xs font-semibold uppercase tracking-wider text-zinc-400">Kayıtlı Besinler (${state.foods.length})</h3>
-              <div class="space-y-2">${list}</div>
-            </div>
-          </div>
-        `;
-      }
-
-      function renderShopTab() {
-        const items = getWeeklyShoppingList();
-        const rows = items.length
-          ? items.map(it => {
-              const checked = !!state.checkedItems[it.name];
-              return `
-                <button data-action="toggle-shop" data-name="${esc(it.name)}"
-                  class="w-full flex items-center justify-between bg-zinc-900 border border-zinc-800 rounded-xl px-3.5 py-3 text-left">
-                  <div class="flex items-center gap-3">
-                    <span class="w-5 h-5 rounded-md border flex items-center justify-center text-xs ${
-                      checked ? 'bg-emerald-500 border-emerald-500 text-zinc-950 font-bold' : 'border-zinc-600'
-                    }">${checked ? '✓' : ''}</span>
-                    <span class="text-sm ${checked ? 'line-through text-zinc-500' : 'text-zinc-100'}">${esc(it.name)}</span>
-                  </div>
-                  <span class="text-xs font-semibold text-zinc-400">×${it.count}</span>
-                </button>
-              `;
-            }).join('')
-          : `<div class="text-center text-xs text-zinc-500 py-8 bg-zinc-900/50 rounded-2xl border border-zinc-800">Haftalık planda henüz malzeme yok.</div>`;
-
-        return `
-          <div class="space-y-4">
-            <div class="flex items-center justify-between">
+          ${activeTab === 'shopping' ? `
+            <section class="space-y-4">
               <div>
                 <h2 class="text-base font-bold text-white">Haftalık Alışveriş Listesi</h2>
-                <p class="text-xs text-zinc-400">7 günlük plandaki besinlerden otomatik oluşur</p>
+                <p class="text-xs text-zinc-400">Haftalık planına göre otomatik oluşturuldu</p>
               </div>
-              <button data-action="clear-shop-checks" class="text-xs text-emerald-400">İşaretleri Sıfırla</button>
-            </div>
 
-            <form id="extra-shop-form" class="flex gap-2">
-              <input id="extra-shop-input" type="text" placeholder="Ekstra ürün ekle (ör. Maden suyu)"
-                class="flex-1 rounded-xl bg-zinc-900 border border-zinc-800 px-3 py-2 text-sm text-white placeholder-zinc-500 focus:outline-none" />
-              <button type="submit" class="px-4 rounded-xl bg-white text-zinc-950 text-xs font-bold">Ekle</button>
-            </form>
+              ${shoppingList.length === 0 ? `
+                <div class="rounded-2xl border border-zinc-800 bg-zinc-900/50 p-6 text-center text-xs text-zinc-400">
+                  Haftalık planda henüz öğün seçilmemiş.
+                </div>
+              ` : `
+                <div class="rounded-2xl border border-zinc-800/90 bg-zinc-900/60 divide-y divide-zinc-800/80">
+                  ${shoppingList.map(([label, count]) => {
+                    const checked = !!state.checkedShopping[label];
+                    return `
+                      <button onclick='state.checkedShopping[${JSON.stringify(label)}] = !state.checkedShopping[${JSON.stringify(label)}]; saveState(); render();'
+                        class="w-full flex items-center justify-between px-4 py-3 text-left transition hover:bg-zinc-800/30">
+                        <div class="flex items-center gap-3">
+                          <span class="flex h-5 w-5 items-center justify-center rounded-md border text-xs font-bold ${
+                            checked
+                              ? 'bg-emerald-500 border-emerald-500 text-zinc-950'
+                              : 'border-zinc-700 text-transparent'
+                          }">✓</span>
+                          <span class="text-xs font-medium ${checked ? 'line-through text-zinc-500' : 'text-zinc-200'}">${label}</span>
+                        </div>
+                        <span class="rounded-lg bg-zinc-950 border border-zinc-800 px-2 py-0.5 text-[11px] font-semibold text-zinc-400">
+                          ${count}x hafta
+                        </span>
+                      </button>
+                    `;
+                  }).join('')}
+                </div>
+              `}
+            </section>
+          ` : ''}
+        </main>
 
-            <div class="space-y-2">${rows}</div>
+        <nav class="fixed bottom-0 inset-x-0 z-30 border-t border-zinc-800/90 bg-zinc-950/95 backdrop-blur-md">
+          <div class="mx-auto grid max-w-2xl grid-cols-4 px-2 py-2">
+            ${[
+              { id: 'today', label: 'Günlük' },
+              { id: 'recipes', label: 'Tarifler' },
+              { id: 'planner', label: 'Planlayıcı' },
+              { id: 'shopping', label: 'Liste' }
+            ].map(tab => `
+              <button onclick="activeTab = '${tab.id}'; render();"
+                class="rounded-xl py-2 text-xs font-semibold transition ${
+                  activeTab === tab.id
+                    ? 'bg-emerald-500/15 text-emerald-400'
+                    : 'text-zinc-400 hover:text-zinc-200'
+                }">
+                ${tab.label}
+              </button>
+            `).join('')}
           </div>
-        `;
-      }
+        </nav>
 
-      function renderGoalsTab() {
-        return `
-          <div class="space-y-4">
-            <form id="goals-form" class="bg-zinc-900 border border-zinc-800 rounded-2xl p-4 space-y-3">
-              <h2 class="text-base font-bold text-white">Günlük Makro Hedefleri</h2>
-              <div class="space-y-2">
-                <label class="block text-xs text-zinc-400">Günlük Kalori Hedefi (kcal)</label>
-                <input id="g-kcal" type="number" value="${state.targets.kcal}"
-                  class="w-full rounded-xl bg-zinc-950 border border-zinc-800 px-3 py-2.5 text-sm text-white focus:outline-none" />
-              </div>
-              <div class="grid grid-cols-3 gap-2">
-                <div>
-                  <label class="block text-xs text-zinc-400 mb-1">Protein (g)</label>
-                  <input id="g-p" type="number" value="${state.targets.p}"
-                    class="w-full rounded-xl bg-zinc-950 border border-zinc-800 px-3 py-2 text-sm text-white focus:outline-none" />
-                </div>
-                <div>
-                  <label class="block text-xs text-zinc-400 mb-1">Karb (g)</label>
-                  <input id="g-c" type="number" value="${state.targets.c}"
-                    class="w-full rounded-xl bg-zinc-950 border border-zinc-800 px-3 py-2 text-sm text-white focus:outline-none" />
-                </div>
-                <div>
-                  <label class="block text-xs text-zinc-400 mb-1">Yağ (g)</label>
-                  <input id="g-f" type="number" value="${state.targets.f}"
-                    class="w-full rounded-xl bg-zinc-950 border border-zinc-800 px-3 py-2 text-sm text-white focus:outline-none" />
-                </div>
-              </div>
-              <button type="submit" class="w-full rounded-xl bg-white text-zinc-950 font-semibold py-2.5 text-sm">
-                Hedefleri Güncelle
-              </button>
-            </form>
-
-            <div class="bg-zinc-900 border border-zinc-800 rounded-2xl p-4 space-y-2">
-              <h3 class="text-sm font-bold text-white">Hızlı İşlemler</h3>
-              <button data-action="copy-day-all" class="w-full py-2.5 rounded-xl bg-zinc-800 text-xs font-semibold text-zinc-200">
-                ${DAY_NAMES[state.selectedDay]} Planını Tüm Haftaya Kopyala
-              </button>
-              <button data-action="reset-all" class="w-full py-2.5 rounded-xl bg-rose-500/15 text-xs font-semibold text-rose-400 border border-rose-500/30">
-                Tüm Verileri Sıfırla
-              </button>
-            </div>
-          </div>
-        `;
-      }
-
-      function renderModal() {
-        if (!modalMeal) return '';
-        const mealObj = MEALS.find(m => m.id === modalMeal);
-        const filtered = state.foods.filter(f => f.name.toLowerCase().includes(foodSearch.toLowerCase()));
-
-        const list = filtered.map(f => `
-          <button data-action="pick-food" data-food-id="${f.id}"
-            class="w-full flex items-center justify-between p-3 rounded-xl bg-zinc-950 border border-zinc-800 text-left hover:border-zinc-600">
-            <div>
-              <div class="text-sm font-medium text-white">${esc(f.name)}</div>
-              <div class="text-[11px] text-zinc-400">P:${f.p}g · K:${f.c}g · Y:${f.f}g</div>
-            </div>
-            <span class="text-xs font-bold text-emerald-400">+ Ekle</span>
-          </button>
-        `).join('');
-
-        return `
-          <div class="fixed inset-0 z-50 bg-black/80 flex items-end justify-center p-3">
-            <div class="w-full max-w-md bg-zinc-900 border border-zinc-800 rounded-2xl p-4 space-y-3 max-h-[82vh] flex flex-col">
+        ${showGoalModal ? `
+          <div class="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm">
+            <div class="w-full max-w-md rounded-2xl border border-zinc-800 bg-zinc-900 p-5 space-y-4">
               <div class="flex items-center justify-between">
-                <h3 class="text-sm font-bold text-white">${DAY_NAMES[state.selectedDay]} · ${mealObj ? mealObj.label : ''}</h3>
-                <button data-action="close-modal" class="text-xs px-2.5 py-1 rounded-lg bg-zinc-800 text-zinc-300">Kapat</button>
+                <h3 class="text-base font-bold text-white">Günlük Hedefler</h3>
+                <button onclick="showGoalModal = false; render();" class="text-xs text-zinc-400 hover:text-white">Kapat</button>
               </div>
-              <input id="modal-search" type="text" value="${esc(foodSearch)}" placeholder="Besin ara..."
-                class="w-full rounded-xl bg-zinc-950 border border-zinc-800 px-3 py-2 text-sm text-white placeholder-zinc-500 focus:outline-none" />
-              <div class="overflow-y-auto space-y-2 pr-1">${list || '<div class="text-xs text-zinc-500 text-center py-4">Sonuç bulunamadı.</div>'}</div>
+
+              <div class="grid grid-cols-3 gap-2">
+                ${Object.entries(GOAL_PRESETS).map(([key, preset]) => `
+                  <button onclick="state.activeGoalKey = '${key}'; state.goals = { ...GOAL_PRESETS['${key}'] }; saveState(); render();"
+                    class="rounded-xl border p-2.5 text-center transition ${
+                      state.activeGoalKey === key
+                        ? 'border-emerald-500 bg-emerald-500/15 text-emerald-300'
+                        : 'border-zinc-800 bg-zinc-950 text-zinc-400 hover:text-zinc-200'
+                    }">
+                    <div class="text-xs font-bold">${preset.label}</div>
+                    <div class="text-[11px] mt-0.5 opacity-80">${preset.kcal} kcal</div>
+                  </button>
+                `).join('')}
+              </div>
+
+              <div class="grid grid-cols-2 gap-3">
+                <label class="block text-xs text-zinc-400">
+                  Kalori (kcal)
+                  <input id="goalKcal" type="number" value="${state.goals.kcal}" class="mt-1 w-full rounded-xl border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm text-white" />
+                </label>
+                <label class="block text-xs text-zinc-400">
+                  Protein (g)
+                  <input id="goalProtein" type="number" value="${state.goals.protein}" class="mt-1 w-full rounded-xl border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm text-white" />
+                </label>
+                <label class="block text-xs text-zinc-400">
+                  Karbonhidrat (g)
+                  <input id="goalCarbs" type="number" value="${state.goals.carbs}" class="mt-1 w-full rounded-xl border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm text-white" />
+                </label>
+                <label class="block text-xs text-zinc-400">
+                  Yağ (g)
+                  <input id="goalFat" type="number" value="${state.goals.fat}" class="mt-1 w-full rounded-xl border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm text-white" />
+                </label>
+              </div>
+
+              <button onclick="
+                state.activeGoalKey = 'custom';
+                state.goals = {
+                  label: 'Özel Hedef',
+                  kcal: Number(document.getElementById('goalKcal').value) || 2200,
+                  protein: Number(document.getElementById('goalProtein').value) || 140,
+                  carbs: Number(document.getElementById('goalCarbs').value) || 240,
+                  fat: Number(document.getElementById('goalFat').value) || 70
+                };
+                saveState();
+                showGoalModal = false;
+                notify('Hedefler güncellendi');
+              " class="w-full rounded-xl bg-emerald-500 py-2.5 text-xs font-bold text-zinc-950 hover:bg-emerald-400 transition">
+                Kaydet
+              </button>
             </div>
           </div>
-        `;
-      }
+        ` : ''}
 
-      function render() {
-        const app = document.getElementById('app');
-        if (!app) return;
+        ${showAddFoodModal ? `
+          <div class="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/75 p-0 sm:p-4 backdrop-blur-sm">
+            <div class="w-full max-w-lg rounded-t-3xl sm:rounded-2xl border border-zinc-800 bg-zinc-900 p-5 space-y-4 max-h-[90vh] overflow-y-auto">
+              <div class="flex items-center justify-between">
+                <h3 class="text-base font-bold text-white">
+                  ${MEALS.find(m => m.id === targetMealForAdd)?.label || 'Öğün'} İçin Ekle
+                </h3>
+                <button onclick="showAddFoodModal = false; searchQuery = ''; render();" class="text-xs text-zinc-400 hover:text-white">Kapat</button>
+              </div>
 
-        let content = '';
-        if (state.tab === 'plan') content = renderPlanTab();
-        else if (state.tab === 'foods') content = renderFoodsTab();
-        else if (state.tab === 'shop') content = renderShopTab();
-        else if (state.tab === 'goals') content = renderGoalsTab();
+              <input type="text" placeholder="Besin veya tarif ara..." value="${searchQuery}"
+                oninput="searchQuery = this.value; render();"
+                class="w-full rounded-xl border border-zinc-800 bg-zinc-950 px-3.5 py-2.5 text-xs text-white placeholder:text-zinc-500 focus:outline-none focus:border-emerald-500" />
 
-        const navItems = [
-          { id: 'plan', label: 'Plan' },
-          { id: 'foods', label: 'Besinler' },
-          { id: 'shop', label: 'Alışveriş' },
-          { id: 'goals', label: 'Hedefler' }
-        ];
+              <div class="space-y-1.5 max-h-48 overflow-y-auto">
+                ${filteredCatalog.map(item => `
+                  <button onclick='addItemToMeal("${targetMealForAdd}", ${JSON.stringify(item)})'
+                    class="w-full flex items-center justify-between rounded-xl border border-zinc-800/80 bg-zinc-950/70 px-3 py-2 text-left hover:border-emerald-500/40 transition">
+                    <div>
+                      <p class="text-xs font-semibold text-zinc-100">${item.name}</p>
+                      <p class="text-[11px] text-zinc-400">${item.protein}g P · ${item.carbs}g K · ${item.fat}g Y</p>
+                    </div>
+                    <span class="text-xs font-bold text-emerald-400">${item.kcal} kcal</span>
+                  </button>
+                `).join('')}
+              </div>
 
-        const navHtml = navItems.map(n => {
-          const active = state.tab === n.id;
-          return `
-            <button data-action="switch-tab" data-tab="${n.id}"
-              class="flex-1 py-2.5 rounded-xl text-xs font-bold transition ${
-                active ? 'bg-white text-zinc-950' : 'text-zinc-400'
-              }">
-              ${n.label}
-            </button>
-          `;
-        }).join('');
-
-        app.innerHTML = `
-          <header class="px-4 pt-4 pb-3 flex items-center justify-between border-b border-zinc-900">
-            <div>
-              <h1 class="text-xl font-extrabold tracking-tight text-white">Mealbied</h1>
-              <p class="text-[11px] text-zinc-400">Haftalık Öğün & Makro Takip</p>
+              <div class="border-t border-zinc-800 pt-4 space-y-3">
+                <p class="text-xs font-bold text-zinc-300">Veya Özel Besin / Tarif Oluştur</p>
+                <input type="text" placeholder="Örn: Pirinç Patlağı + Bal" value="${customName}"
+                  oninput="customName = this.value"
+                  class="w-full rounded-xl border border-zinc-800 bg-zinc-950 px-3 py-2 text-xs text-white" />
+                <div class="grid grid-cols-4 gap-2">
+                  <input type="number" placeholder="Kcal" value="${customKcal}" oninput="customKcal = this.value" class="rounded-xl border border-zinc-800 bg-zinc-950 px-2.5 py-2 text-xs text-white" />
+                  <input type="number" placeholder="Prot (g)" value="${customProtein}" oninput="customProtein = this.value" class="rounded-xl border border-zinc-800 bg-zinc-950 px-2.5 py-2 text-xs text-white" />
+                  <input type="number" placeholder="Karb (g)" value="${customCarbs}" oninput="customCarbs = this.value" class="rounded-xl border border-zinc-800 bg-zinc-950 px-2.5 py-2 text-xs text-white" />
+                  <input type="number" placeholder="Yağ (g)" value="${customFat}" oninput="customFat = this.value" class="rounded-xl border border-zinc-800 bg-zinc-950 px-2.5 py-2 text-xs text-white" />
+                </div>
+                <label class="flex items-center gap-2 text-xs text-zinc-400">
+                  <input type="checkbox" ${saveAsRecipe ? 'checked' : ''} onchange="saveAsRecipe = this.checked" class="rounded border-zinc-700 bg-zinc-950" />
+                  Hazır tarifler listesine de kaydet
+                </label>
+                <button onclick="
+                  if (!customName.trim()) return;
+                  const newObj = {
+                    id: 'c_' + Date.now(),
+                    name: customName.trim(),
+                    kcal: Number(customKcal) || 0,
+                    protein: Number(customProtein) || 0,
+                    carbs: Number(customCarbs) || 0,
+                    fat: Number(customFat) || 0,
+                    items: []
+                  };
+                  state.foods.unshift(newObj);
+                  if (saveAsRecipe) state.recipes.unshift(newObj);
+                  customName = ''; customKcal = ''; customProtein = ''; customCarbs = ''; customFat = ''; saveAsRecipe = false;
+                  addItemToMeal(targetMealForAdd, newObj);
+                " class="w-full rounded-xl bg-emerald-500 py-2.5 text-xs font-bold text-zinc-950 hover:bg-emerald-400 transition">
+                  Öğüne Ekle
+                </button>
+              </div>
             </div>
-            <span class="text-[11px] px-2.5 py-1 rounded-full bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
-              Çevrimdışı Hazır
-            </span>
-          </header>
+          </div>
+        ` : ''}
+      `;
+    }
 
-          <main class="flex-1 p-4 pb-24">${content}</main>
-
-          <nav class="fixed bottom-0 left-0 right-0 bg-zinc-950/95 backdrop-blur border-t border-zinc-900 p-2">
-            <div class="max-w-md mx-auto flex gap-1.5 bg-zinc-900 p-1 rounded-2xl border border-zinc-800">
-              ${navHtml}
-            </div>
-          </nav>
-
-          ${renderModal()}
-        `;
-
-        bindDynamicForms();
-      }
-
-      function bindDynamicForms() {
-        const searchEl = document.getElementById('modal-search');
-        if (searchEl) {
-          searchEl.focus();
-          searchEl.setSelectionRange(searchEl.value.length, searchEl.value.length);
-          searchEl.addEventListener('input', e => {
-            foodSearch = e.target.value;
-            render();
-          });
-        }
-
-        const nfForm = document.getElementById('new-food-form');
-        if (nfForm) {
-          nfForm.addEventListener('submit', e => {
-            e.preventDefault();
-            const name = document.getElementById('nf-name').value.trim();
-            const p = parseFloat(document.getElementById('nf-p').value) || 0;
-            const c = parseFloat(document.getElementById('nf-c').value) || 0;
-            const f = parseFloat(document.getElementById('nf-f').value) || 0;
-            if (!name) return;
-            state.foods.unshift({ id: 'f_' + Date.now(), name, p, c, f });
-            saveState();
-            render();
-          });
-        }
-
-        const extraForm = document.getElementById('extra-shop-form');
-        if (extraForm) {
-          extraForm.addEventListener('submit', e => {
-            e.preventDefault();
-            const val = document.getElementById('extra-shop-input').value.trim();
-            if (!val) return;
-            state.extraShop.push(val);
-            saveState();
-            render();
-          });
-        }
-
-        const goalsForm = document.getElementById('goals-form');
-        if (goalsForm) {
-          goalsForm.addEventListener('submit', e => {
-            e.preventDefault();
-            state.targets = {
-              kcal: parseInt(document.getElementById('g-kcal').value, 10) || 2500,
-              p: parseInt(document.getElementById('g-p').value, 10) || 150,
-              c: parseInt(document.getElementById('g-c').value, 10) || 300,
-              f: parseInt(document.getElementById('g-f').value, 10) || 70
-            };
-            saveState();
-            state.tab = 'plan';
-            render();
-          });
-        }
-      }
-
-      document.addEventListener('click', e => {
-        const btn = e.target.closest('[data-action]');
-        if (!btn) return;
-        const action = btn.dataset.action;
-
-        if (action === 'switch-tab') {
-          state.tab = btn.dataset.tab;
-          saveState();
-          render();
-        } else if (action === 'select-day') {
-          state.selectedDay = btn.dataset.day;
-          saveState();
-          render();
-        } else if (action === 'open-modal') {
-          modalMeal = btn.dataset.meal;
-          foodSearch = '';
-          render();
-        } else if (action === 'close-modal') {
-          modalMeal = null;
-          render();
-        } else if (action === 'pick-food') {
-          const food = state.foods.find(x => x.id === btn.dataset.foodId);
-          if (food && modalMeal) {
-            const list = state.plan[state.selectedDay][modalMeal];
-            const existing = list.find(i => i.name === food.name);
-            if (existing) existing.qty = (existing.qty || 1) + 1;
-            else list.push({ name: food.name, p: food.p, c: food.c, f: food.f, qty: 1 });
-            modalMeal = null;
-            saveState();
-            render();
-          }
-        } else if (action === 'qty-inc') {
-          const item = state.plan[state.selectedDay][btn.dataset.meal][btn.dataset.idx];
-          if (item) {
-            item.qty = (item.qty || 1) + 1;
-            saveState();
-            render();
-          }
-        } else if (action === 'qty-dec') {
-          const list = state.plan[state.selectedDay][btn.dataset.meal];
-          const idx = Number(btn.dataset.idx);
-          if (list[idx]) {
-            if ((list[idx].qty || 1) > 1) list[idx].qty -= 1;
-            else list.splice(idx, 1);
-            saveState();
-            render();
-          }
-        } else if (action === 'del-item') {
-          state.plan[state.selectedDay][btn.dataset.meal].splice(Number(btn.dataset.idx), 1);
-          saveState();
-          render();
-        } else if (action === 'delete-food') {
-          state.foods.splice(Number(btn.dataset.idx), 1);
-          saveState();
-          render();
-        } else if (action === 'toggle-shop') {
-          const name = btn.dataset.name;
-          state.checkedItems[name] = !state.checkedItems[name];
-          saveState();
-          render();
-        } else if (action === 'clear-shop-checks') {
-          state.checkedItems = {};
-          saveState();
-          render();
-        } else if (action === 'copy-day-all') {
-          const source = JSON.stringify(state.plan[state.selectedDay]);
-          DAYS.forEach(d => {
-            state.plan[d] = JSON.parse(source);
-          });
-          saveState();
-          state.tab = 'plan';
-          render();
-        } else if (action === 'reset-all') {
-          localStorage.removeItem(STORAGE_KEY);
-          state = loadState();
-          render();
-        }
-      });
-
-      render();
-    })();
+    render();
   </script>
 </body>
 </html>
