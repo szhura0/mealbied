@@ -1,0 +1,324 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#09090b" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Mealbied" />
+  <title>Mealbied — Öğün & Makro Takip</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: { sans: ['Inter', 'system-ui', 'sans-serif'] }
+        }
+      }
+    };
+  </script>
+  <style>
+    body {
+      background-color: #09090b;
+      color: #f4f4f5;
+      -webkit-tap-highlight-color: transparent;
+    }
+    input[type="number"]::-webkit-inner-spin-button,
+    input[type="number"]::-webkit-outer-spin-button {
+      -webkit-appearance: none;
+      margin: 0;
+    }
+  </style>
+</head>
+<body class="min-h-screen bg-zinc-950 text-zinc-100 pb-24">
+  <div id="app"></div>
+
+  <script>
+    const STORAGE_KEY = 'mealbied_v1_data';
+    const DAYS = ['Pzt', 'Sal', 'Çar', 'Per', 'Cum', 'Cmt', 'Paz'];
+    const DAY_NAMES = {
+      Pzt: 'Pazartesi',
+      Sal: 'Salı',
+      Çar: 'Çarşamba',
+      Per: 'Perşembe',
+      Cum: 'Cuma',
+      Cmt: 'Cumartesi',
+      Paz: 'Pazar'
+    };
+    const MEALS = [
+      { id: 'breakfast', label: 'Kahvaltı' },
+      { id: 'lunch', label: 'Öğle' },
+      { id: 'dinner', label: 'Akşam' },
+      { id: 'snack', label: 'Ara Öğün' }
+    ];
+
+    const DEFAULT_FOODS = [
+      { id: 'f1', name: 'Yulaf Ezmesi (100g)', kcal: 389, protein: 17, carbs: 66, fat: 7, category: 'Tahıl' },
+      { id: 'f2', name: 'Tam Yağlı Süt (200ml)', kcal: 124, protein: 6.6, carbs: 9.6, fat: 6.6, category: 'Süt Ürünü' },
+      { id: 'f3', name: 'Muz (1 adet ~120g)', kcal: 107, protein: 1.3, carbs: 27, fat: 0.4, category: 'Meyve' },
+      { id: 'f4', name: 'Fıstık Ezmesi (30g)', kcal: 176, protein: 7.5, carbs: 6, fat: 15, category: 'Yağ & Kuruyemiş' },
+      { id: 'f5', name: 'Tavuk Göğsü Pişmiş (150g)', kcal: 248, protein: 46, carbs: 0, fat: 5.4, category: 'Protein' },
+      { id: 'f6', name: 'Haşlanmış Pirinç (150g)', kcal: 195, protein: 4, carbs: 42, fat: 0.4, category: 'Karbonhidrat' },
+      { id: 'f7', name: 'Yumurta (1 adet)', kcal: 72, protein: 6.3, carbs: 0.4, fat: 4.8, category: 'Protein' },
+      { id: 'f8', name: 'Whey Protein (1 ölçek / 30g)', kcal: 120, protein: 24, carbs: 3, fat: 1.5, category: 'Takviye' }
+    ];
+
+    const DEFAULT_RECIPES = [
+      {
+        id: 'r1',
+        name: 'Yüksek Kalori Gainer Shake',
+        kcal: 790,
+        protein: 45,
+        carbs: 92,
+        fat: 25,
+        items: ['100g Yulaf', '300ml Tam Yağlı Süt', '1 Muz', '30g Fıstık Ezmesi', '1 Ölçek Whey']
+      },
+      {
+        id: 'r2',
+        name: 'Klasik Tavuk & Pirinç Tabağı',
+        kcal: 495,
+        protein: 50,
+        carbs: 56,
+        fat: 7,
+        items: ['180g Tavuk Göğsü', '180g Pirinç', '1 Tatlı Kaşığı Zeytinyağı']
+      },
+      {
+        id: 'r3',
+        name: 'Proteinli Yulaf Kasesi',
+        kcal: 540,
+        protein: 36,
+        carbs: 62,
+        fat: 14,
+        items: ['80g Yulaf', '200ml Süt', '1 Ölçek Whey', 'Çilek / Muz']
+      }
+    ];
+
+    const DEFAULT_WEEKLY_PLAN = {
+      Pzt: {
+        breakfast: ['Proteinli Yulaf Kasesi'],
+        lunch: ['Klasik Tavuk & Pirinç Tabağı'],
+        dinner: ['Tavuk Göğsü Pişmiş (150g)', 'Haşlanmış Pirinç (150g)'],
+        snack: ['Yüksek Kalori Gainer Shake']
+      },
+      Sal: {
+        breakfast: ['Yumurta (1 adet)', 'Yulaf Ezmesi (100g)'],
+        lunch: ['Klasik Tavuk & Pirinç Tabağı'],
+        dinner: ['Tavuk Göğsü Pişmiş (150g)'],
+        snack: ['Muz (1 adet ~120g)', 'Fıstık Ezmesi (30g)']
+      },
+      Çar: { breakfast: ['Proteinli Yulaf Kasesi'], lunch: ['Klasik Tavuk & Pirinç Tabağı'], dinner: [], snack: ['Yüksek Kalori Gainer Shake'] },
+      Per: { breakfast: [], lunch: ['Klasik Tavuk & Pirinç Tabağı'], dinner: [], snack: [] },
+      Cum: { breakfast: ['Proteinli Yulaf Kasesi'], lunch: [], dinner: ['Klasik Tavuk & Pirinç Tabağı'], snack: [] },
+      Cmt: { breakfast: [], lunch: [], dinner: [], snack: ['Yüksek Kalori Gainer Shake'] },
+      Paz: { breakfast: [], lunch: [], dinner: [], snack: [] }
+    };
+
+    const GOAL_PRESETS = {
+      lean_bulk: { label: 'Kas Kazanımı', kcal: 2800, protein: 165, carbs: 320, fat: 80 },
+      maintain: { label: 'Form Koruma', kcal: 2350, protein: 145, carbs: 250, fat: 72 },
+      cut: { label: 'Yağ Yakımı', kcal: 1950, protein: 155, carbs: 175, fat: 58 }
+    };
+
+    function getTodayKey() {
+      const d = new Date().getDay();
+      const map = { 1: 'Pzt', 2: 'Sal', 3: 'Çar', 4: 'Per', 5: 'Cum', 6: 'Cmt', 0: 'Paz' };
+      return map[d] || 'Pzt';
+    }
+
+    function loadState() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (raw) return JSON.parse(raw);
+      } catch (e) {}
+      return {
+        goals: GOAL_PRESETS.lean_bulk,
+        activeGoalKey: 'lean_bulk',
+        selectedDay: getTodayKey(),
+        logs: {
+          [getTodayKey()]: {
+            breakfast: [{ id: 'l1', name: 'Proteinli Yulaf Kasesi', kcal: 540, protein: 36, carbs: 62, fat: 14, qty: 1 }],
+            lunch: [{ id: 'l2', name: 'Klasik Tavuk & Pirinç Tabağı', kcal: 495, protein: 50, carbs: 56, fat: 7, qty: 1 }],
+            dinner: [],
+            snack: [{ id: 'l3', name: 'Yüksek Kalori Gainer Shake', kcal: 790, protein: 45, carbs: 92, fat: 25, qty: 1 }]
+          }
+        },
+        foods: DEFAULT_FOODS,
+        recipes: DEFAULT_RECIPES,
+        weeklyPlan: DEFAULT_WEEKLY_PLAN,
+        checkedShopping: {}
+      };
+    }
+
+    let state = loadState();
+    let activeTab = 'today';
+    let showGoalModal = false;
+    let showAddFoodModal = false;
+    let targetMealForAdd = 'breakfast';
+    let searchQuery = '';
+    let customName = '';
+    let customKcal = '';
+    let customProtein = '';
+    let customCarbs = '';
+    let customFat = '';
+    let saveAsRecipe = false;
+    let statusMessage = '';
+
+    function saveState() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      } catch (e) {}
+    }
+
+    function notify(msg) {
+      statusMessage = msg;
+      render();
+      setTimeout(() => {
+        statusMessage = '';
+        render();
+      }, 2400);
+    }
+
+    function getDayLogs(dayKey) {
+      if (!state.logs[dayKey]) {
+        state.logs[dayKey] = { breakfast: [], lunch: [], dinner: [], snack: [] };
+      }
+      return state.logs[dayKey];
+    }
+
+    function getTotals(dayKey) {
+      const dayLog = getDayLogs(dayKey);
+      let kcal = 0, protein = 0, carbs = 0, fat = 0;
+      Object.values(dayLog).forEach(items => {
+        items.forEach(item => {
+          const q = item.qty || 1;
+          kcal += (item.kcal || 0) * q;
+          protein += (item.protein || 0) * q;
+          carbs += (item.carbs || 0) * q;
+          fat += (item.fat || 0) * q;
+        });
+      });
+      return {
+        kcal: Math.round(kcal),
+        protein: Math.round(protein),
+        carbs: Math.round(carbs),
+        fat: Math.round(fat)
+      };
+    }
+
+    function addItemToMeal(mealId, item) {
+      const dayLog = getDayLogs(state.selectedDay);
+      dayLog[mealId].push({
+        id: 'entry_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+        name: item.name,
+        kcal: Number(item.kcal) || 0,
+        protein: Number(item.protein) || 0,
+        carbs: Number(item.carbs) || 0,
+        fat: Number(item.fat) || 0,
+        qty: 1
+      });
+      saveState();
+      showAddFoodModal = false;
+      searchQuery = '';
+      notify(`${item.name} eklendi`); }  function removeEntry(mealId, entryId) { const dayLog = getDayLogs(state.selectedDay); dayLog[mealId] = dayLog[mealId].filter(i => i.id !== entryId); saveState(); render(); }  function changeQty(mealId, entryId, delta) { const dayLog = getDayLogs(state.selectedDay); const item = dayLog[mealId].find(i => i.id === entryId); if (!item) return; const nextQty = (item.qty \vert{}\vert{} 1) + delta; if (nextQty <= 0) { removeEntry(mealId, entryId); } else { item.qty = Number(nextQty.toFixed(2)); saveState(); render(); } }  function applyPlanToDay() { const plan = state.weeklyPlan[state.selectedDay]; if (!plan) return; const allCatalog = [...state.recipes, ...state.foods]; let addedCount = 0; MEALS.forEach(meal => { const names = plan[meal.id] \vert{}\vert{} []; names.forEach(name => { const found = allCatalog.find(x => x.name === name); if (found) { getDayLogs(state.selectedDay)[meal.id].push({ id: 'plan_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6), name: found.name, kcal: found.kcal, protein: found.protein, carbs: found.carbs, fat: found.fat, qty: 1 }); addedCount++; } }); }); saveState(); notify(addedCount > 0 ? `${addedCount} planlı öğün günlüğe aktarıldı` : 'Bu gün için planlı öğün bulunamadı');
+    }
+
+    function togglePlanItem(dayKey, mealId, itemName) {
+      if (!state.weeklyPlan[dayKey]) {
+        state.weeklyPlan[dayKey] = { breakfast: [], lunch: [], dinner: [], snack: [] };
+      }
+      const list = state.weeklyPlan[dayKey][mealId];
+      if (list.includes(itemName)) {
+        state.weeklyPlan[dayKey][mealId] = list.filter(x => x !== itemName);
+      } else {
+        state.weeklyPlan[dayKey][mealId] = [...list, itemName];
+      }
+      saveState();
+      render();
+    }
+
+    function buildShoppingList() {
+      const counts = {};
+      Object.values(state.weeklyPlan).forEach(dayObj => {
+        Object.values(dayObj || {}).forEach(mealItems => {
+          (mealItems || []).forEach(itemName => {
+            const recipe = state.recipes.find(r => r.name === itemName);
+            if (recipe && Array.isArray(recipe.items)) {
+              recipe.items.forEach(ing => {
+                counts[ing] = (counts[ing] || 0) + 1;
+              });
+            } else {
+              counts[itemName] = (counts[itemName] || 0) + 1;
+            }
+          });
+        });
+      });
+      return Object.entries(counts);
+    }
+
+    function exportBackup() {
+      const blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `mealbied-yedek-${new Date().toISOString().slice(0, 10)}.json`;
+      a.click();
+      URL.revokeObjectURL(url);
+      notify('Yedek dosyası indirildi');
+    }
+
+    function importBackup(file) {
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = e => {
+        try {
+          const parsed = JSON.parse(e.target.result);
+          if (parsed && parsed.goals && parsed.logs) {
+            state = parsed;
+            saveState();
+            notify('Veriler başarıyla geri yüklendi');
+          } else {
+            notify('Geçersiz yedek dosyası');
+          }
+        } catch (err) {
+          notify('Dosya okunamadı');
+        }
+      };
+      reader.readAsText(file);
+    }
+
+    function macroBar(label, current, target, barClass) {
+      const pct = target > 0 ? Math.min(100, Math.round((current / target) * 100)) : 0;
+      const over = current > target;
+      return `
+        <div>
+          <div class="flex items-center justify-between text-xs mb-1.5">
+            <span class="font-medium text-zinc-300">${label}</span>
+            <span class="font-semibold ${over ? 'text-amber-400' : 'text-zinc-200'}">${current}g <span class="text-zinc-500 font-normal">/ ${target}g</span></span>
+          </div>
+          <div class="h-2 w-full rounded-full bg-zinc-800 overflow-hidden">
+            <div class="h-full rounded-full transition-all duration-300 ${over ? 'bg-amber-400' : barClass}" style="width: ${pct}%"></div>
+          </div>
+        </div>
+      `;
+    }
+
+    function render() {
+      const totals = getTotals(state.selectedDay);
+      const kcalPct = state.goals.kcal > 0 ? Math.min(100, Math.round((totals.kcal / state.goals.kcal) * 100)) : 0;
+      const remainingKcal = state.goals.kcal - totals.kcal;
+      const dayLog = getDayLogs(state.selectedDay);
+      const shoppingList = buildShoppingList();
+
+      const filteredCatalog = [...state.recipes, ...state.foods].filter(item =>
+        item.name.toLowerCase().includes(searchQuery.toLowerCase())
+      );
+
+      document.getElementById('app').innerHTML = `
+        <header class="sticky top-0 z-30 border-b border-zinc-800/80 bg-zinc-950/90 backdrop-blur-md">
+          <div class="mx-auto flex max-w-2xl items-center justify-between px-4 py-3">
+            <div class="flex items-center gap-2.5">
+              <div class="flex h-9 w
